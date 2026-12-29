@@ -54,7 +54,11 @@ const envScene = new THREE.Scene();
 envScene.add(new THREE.Mesh(sky.mesh.geometry, sky.mesh.material));
 let envRT = null;
 function refreshEnvironment() {
+  // reflections leave the moon out: a sharp moon in every window and in the river reads as a glare, not a moon
+  const n = sky.uniforms.uNight.value;
+  sky.uniforms.uNight.value = 0;
   const next = pmrem.fromScene(envScene, 0, 1, 1000);
+  sky.uniforms.uNight.value = n;
   scene.environment = next.texture;
   envRT?.dispose();
   envRT = next;
@@ -146,6 +150,14 @@ const liveBtn = document.querySelector('#live');
 let manualHours = null;
 slider.addEventListener('input', () => { manualHours = +slider.value; liveBtn.hidden = false; });
 liveBtn.addEventListener('click', () => { manualHours = null; liveBtn.hidden = true; });
+// ?hour=21.5 opens the city at a chosen time of day (shareable links, previews); ?clean hides the page UI
+const query = new URLSearchParams(location.search);
+if (query.has('clean')) document.body.classList.add('clean');
+const qHour = Number.parseFloat(query.get('hour'));
+if (Number.isFinite(qHour) && qHour >= 0 && qHour < 24) {
+  manualHours = qHour;
+  liveBtn.hidden = false;
+}
 
 let lastSkyKey = '';
 let lastEnv = 0;

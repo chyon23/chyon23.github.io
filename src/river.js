@@ -81,7 +81,7 @@ export function createRiver(uniforms, quality) {
   const group = new THREE.Group();
   const normals = waterNormals();
   const water = new THREE.Mesh(new THREE.PlaneGeometry(420, 22, 1, 1),
-    new THREE.MeshStandardMaterial({ color: 0x0c1a2a, roughness: 0.08, metalness: 0.0, envMapIntensity: 0.6, normalMap: normals, normalScale: new THREE.Vector2(0.35, 0.35) }));
+    new THREE.MeshStandardMaterial({ color: 0x0c1a2a, roughness: 0.2, metalness: 0.0, envMapIntensity: 0.6, normalMap: normals, normalScale: new THREE.Vector2(0.5, 0.5) }));
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, 0.02, RIVER_Z); // just above the ground plane, which runs underneath
   water.receiveShadow = true;
