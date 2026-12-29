@@ -91,7 +91,7 @@ export function createRiver(uniforms, quality) {
   const mirror = quality.tier !== 'low';
   const water = mirror
     ? new Water(plane, { textureWidth: 1024, textureHeight: 1024, waterNormals: normals, waterColor: 0x0a1626, sunColor: 0x000000, distortionScale: 1.1, fog: true })
-    : new THREE.Mesh(plane, new THREE.MeshStandardMaterial({ color: 0x0c1a2a, roughness: 0.2, metalness: 0.0, envMapIntensity: 0.6, normalMap: normals, normalScale: new THREE.Vector2(0.5, 0.5) }));
+    : new THREE.Mesh(plane, new THREE.MeshStandardMaterial({ color: 0x0c1a2a, roughness: 0.2, metalness: 0.0, envMapIntensity: 0.6, normalMap: normals, normalScale: new THREE.Vector2(0.12, 0.12) }));
   if (mirror) {
     water.material.uniforms.size.value = 9;
     const draw = water.onBeforeRender;
