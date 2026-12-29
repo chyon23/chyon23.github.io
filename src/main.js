@@ -285,6 +285,7 @@ function onResize() {
   readScroll();
 }
 addEventListener('resize', onResize);
+onResize(); // the window may have changed size while data.json was loading
 
 refreshEnvironment();
 renderer.setAnimationLoop(frame);
