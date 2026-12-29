@@ -12,29 +12,37 @@ const windowShader = (uniforms) => (shader) => {
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>
       attribute vec3 aScale; attribute float aSeed; attribute float aLit; attribute vec2 aUv;
-      varying vec2 vBUv; varying vec2 vFace; varying float vSide; varying float vSeed; varying float vLit;`)
+      varying vec2 vBUv; varying vec2 vFace; varying float vSide; varying float vSeed; varying float vLit; varying float vH;`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>
       vBUv = aUv; vSeed = aSeed; vLit = aLit;
+      vH = instanceMatrix[3].y + position.y * aScale.y;
       vSide = 1.0 - abs(normal.y);
       vFace = vec2(abs(normal.x) > 0.5 ? aScale.z : aScale.x, aScale.y);`);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
       uniform float uNight; uniform float uTime;
-      varying vec2 vBUv; varying vec2 vFace; varying float vSide; varying float vSeed; varying float vLit;
+      varying vec2 vBUv; varying vec2 vFace; varying float vSide; varying float vSeed; varying float vLit; varying float vH;
       float h21(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
       float winMask; float winLit;`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       vec2 cells = max(floor(vFace / vec2(0.42, 0.5)), 1.0);
       vec2 g = vBUv * cells; vec2 f = fract(g); vec2 id = floor(g);
-      winMask = vSide * step(0.22, f.x) * step(f.x, 0.78) * step(0.25, f.y) * step(f.y, 0.78) * step(0.6, vFace.y) * step(id.y, cells.y - 1.0);
-      winLit = step(h21(id + vSeed * 17.0), vLit);
+      // three facades: punched windows, ribbon glazing, tall vertical strips
+      float style = fract(vSeed * 7.31);
+      vec4 pane = style < 0.4 ? vec4(0.2, 0.8, 0.25, 0.8) : style < 0.7 ? vec4(0.03, 0.97, 0.34, 0.82) : vec4(0.26, 0.74, 0.06, 0.94);
+      winMask = vSide * step(pane.x, f.x) * step(f.x, pane.y) * step(pane.z, f.y) * step(f.y, pane.w) * step(0.6, vFace.y);
+      float shop = step(id.y, 0.5) * step(vH, 0.6) * step(0.001, vLit) * step(2.0, vFace.y); // lit ground floors
+      winLit = max(step(h21(id + vSeed * 17.0), vLit), shop * step(h21(id + vSeed), 0.75));
       roughnessFactor = mix(roughnessFactor, 0.06 + 0.4 * uNight, winMask); // after dark the moon must not flare in the glass`)
     .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
       metalnessFactor = mix(metalnessFactor, 0.6, winMask * (1.0 - winLit * uNight));`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       float flick = 0.85 + 0.15 * step(0.97, h21(id + floor(uTime * 0.2) + vSeed));
       vec3 warm = mix(vec3(1.0, 0.72, 0.35), vec3(0.75, 0.85, 1.0), step(0.8, h21(id + vSeed)));
-      totalEmissiveRadiance += warm * winMask * winLit * uNight * 0.9 * flick;
+      float level = 0.45 + 1.25 * pow(h21(id + vSeed * 5.0), 2.0); // no two rooms equally bright
+      totalEmissiveRadiance += warm * winMask * winLit * uNight * level * flick;
+      totalEmissiveRadiance += vec3(1.0, 0.5, 0.22) * 0.1 * exp(-vH * 0.55) * vSide * uNight; // street light spilling up the walls
+      diffuseColor.rgb *= mix(0.6, 1.0 - 0.22 * step(f.y, 0.07), vSide) * mix(0.72, 1.0, smoothstep(0.0, 5.0, vH)); // roofs, floor slabs, grounding
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.07, 0.1), winMask);`);
 };
 
@@ -65,6 +73,7 @@ export function createCity(days, quality, uniforms) {
       if (c === peak) special.peak = { x, z, h, iso, c };
     }),
   );
+  const tops = [];  // [x, y, z, w, d] of flat roofs that get clutter
   const filler = quality.tier === 'low' ? 260 : 620;
   let placed = 0;
   while (placed < filler) {
@@ -73,7 +82,19 @@ export function createCity(days, quality, uniforms) {
     if (Math.abs(x % 24) < 2.5) continue; // leave cross streets
     const dist = Math.hypot(x / 100, (z + 30) / 60);
     const h = (3 + r() * 9) * (1.6 - Math.min(dist, 1.2)) + (r() < 0.05 ? 14 : 0);
-    items.push([x, z, 2 + r() * 2.5, Math.max(h, 1.2), 2 + r() * 2.5, r() < 0.6 ? 0.06 + r() * 0.22 : 0, 0.18 + r() * 0.14]);
+    const w = 2 + r() * 2.5;
+    const d = 2 + r() * 2.5;
+    const H = Math.max(h, 1.2);
+    const lit = r() < 0.85 ? 0.12 + r() * 0.4 : 0.03;
+    const tint = 0.2 + r() * 0.2;
+    items.push([x, z, w, H, d, lit, tint]);
+    let y = H;
+    if (H > 9) { // towers step back towards the top
+      const up = H * (0.18 + r() * 0.2);
+      items.push([x, z, w * 0.68, up, d * 0.68, lit, tint, null, 0, y]);
+      y += up;
+    }
+    tops.push([x, y, z, w * (y > H ? 0.68 : 1), d * (y > H ? 0.68 : 1)]);
     placed++;
   }
 
@@ -87,10 +108,10 @@ export function createCity(days, quality, uniforms) {
   const mesh = new THREE.InstancedMesh(geo, mat, n);
   const m = new THREE.Matrix4();
   const c = new THREE.Color();
-  items.forEach(([x, z, w, h, d, lit, tint], k) => {
-    m.compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion(), new THREE.Vector3(w, h, d));
+  items.forEach(([x, z, w, h, d, lit, tint, , , y = 0], k) => {
+    m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(w, h, d));
     mesh.setMatrixAt(k, m);
-    c.setHSL(0.58 + r() * 0.12, 0.08 + r() * 0.1, tint * 0.8);
+    c.setHSL(r() < 0.45 ? 0.04 + r() * 0.07 : 0.55 + r() * 0.12, 0.1 + r() * 0.18, tint); // brick and plaster among the concrete
     mesh.setColorAt(k, c);
     aScale.set([w, h, d], k * 3);
     aSeed[k] = r();
@@ -103,6 +124,38 @@ export function createCity(days, quality, uniforms) {
 
   const group = new THREE.Group();
   group.add(mesh);
+
+  // quiet days are little houses: hipped roofs in tin, clay and moss
+  const homes = items.filter((it) => it[7] && !it[8]);
+  const roofGeo = new THREE.ConeGeometry(0.7072, 1, 4);
+  roofGeo.rotateY(Math.PI / 4);
+  roofGeo.translate(0, 0.5, 0);
+  const roofs = new THREE.InstancedMesh(roofGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, flatShading: true }), homes.length);
+  const roofColours = ['#8a4632', '#6d3b30', '#4f6470', '#3f5a4a', '#8a6a42'];
+  homes.forEach(([x, z, w, h, d], k) => {
+    m.compose(new THREE.Vector3(x, h, z), new THREE.Quaternion(), new THREE.Vector3(w * 1.2, 0.45 + r() * 0.3, d * 1.2));
+    roofs.setMatrixAt(k, m);
+    roofs.setColorAt(k, c.set(roofColours[Math.floor(r() * roofColours.length)]));
+  });
+  roofs.castShadow = roofs.receiveShadow = true;
+
+  // rooftop water tanks and stair heads, and masts with red lights on the tallest towers
+  const box = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x4a4d58, roughness: 0.9 }), tops.length);
+  const tank = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.28, 0.28, 0.6, 10), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.5 }), tops.length);
+  const tall = tops.filter(([, y]) => y > 15);
+  const masts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03, 0.07, 3, 5), new THREE.MeshStandardMaterial({ color: 0x555b66 }), tall.length);
+  const mastTips = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.25, 0.2), toneMapped: false }), tall.length);
+  tops.forEach(([x, y, z, w, d], k) => {
+    m.compose(new THREE.Vector3(x + w * 0.18, y + 0.3, z - d * 0.15), new THREE.Quaternion(), new THREE.Vector3(w * 0.4, 0.6, d * 0.35));
+    box.setMatrixAt(k, m);
+    tank.setMatrixAt(k, m.makeTranslation(x - w * 0.28, y + 0.3, z + d * 0.25));
+  });
+  tall.forEach(([x, y, z], k) => {
+    masts.setMatrixAt(k, m.makeTranslation(x, y + 1.5, z));
+    mastTips.setMatrixAt(k, m.makeTranslation(x, y + 3, z));
+  });
+  box.castShadow = tank.castShadow = true;
+  group.add(roofs, box, tank, masts, mastTips);
 
   // rooftop beacon on the busiest day
   if (special.peak) {
@@ -134,15 +187,21 @@ export function createCity(days, quality, uniforms) {
 
   // street lamps along the avenue: instanced poles and glowing heads
   const lampCount = 34;
-  const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.07, 3.2, 6), new THREE.MeshStandardMaterial({ color: 0x3a3f4a, metalness: 0.6, roughness: 0.4 }), lampCount);
+  const quayCount = 40; // a second row along the river, mirrored in the water
+  const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.07, 3.2, 6), new THREE.MeshStandardMaterial({ color: 0x3a3f4a, metalness: 0.6, roughness: 0.4 }), lampCount + quayCount);
   const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.8, 0.5), toneMapped: false });
-  const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 10, 8), headMat, lampCount);
+  const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 10, 8), headMat, lampCount + quayCount);
   for (let i = 0; i < lampCount; i++) {
     const x = -125 + i * 7.6;
     m.makeTranslation(x, 1.6, AVENUE_Z - 2.5);
     pole.setMatrixAt(i, m);
     m.makeTranslation(x, 3.25, AVENUE_Z - 2.5);
     head.setMatrixAt(i, m);
+  }
+  for (let i = 0; i < quayCount; i++) {
+    const x = -117 + i * 6;
+    pole.setMatrixAt(lampCount + i, m.makeTranslation(x, 1.6, 22.2));
+    head.setMatrixAt(lampCount + i, m.makeTranslation(x, 3.25, 22.2));
   }
   pole.castShadow = true;
   group.add(pole, head);

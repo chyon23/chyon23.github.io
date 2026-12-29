@@ -1,22 +1,28 @@
 // River south of downtown: PBR water with a moving procedural normal map, instanced palms that sway,
 // and a nouka built from procedural geometry with a lantern that lights at night.
 import * as THREE from 'three';
+import { Water } from 'three/addons/objects/Water.js';
 import { rng, waterNormals } from './textures.js';
 
 export const RIVER_Z = 34;
 
 function palmFrond() {
-  // a long leaf, bent downward along its length
-  const segs = 10;
-  const g = new THREE.PlaneGeometry(1, 3.4, 1, segs);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i) + 1.7; // 0..3.4 along the leaf
-    const t = y / 3.4;
-    const width = Math.sin(Math.PI * Math.min(t * 1.1, 1)) * 0.55;
-    p.setXYZ(i, p.getX(i) * width, y, -t * t * 1.6);
+  // an arching rib with a comb of narrow leaflets on both sides
+  const L = 3.2;
+  const n = 18;
+  const rib = (t) => [L * t * (1 - 0.18 * t), 0.9 * t - 2.1 * t * t]; // outward, height
+  const v = [];
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.6) / n;
+    const [z0, y0] = rib(t);
+    const [z1, y1] = rib(Math.min(t + 0.075, 1.04));
+    const len = 0.95 * Math.sin(Math.PI * (0.12 + 0.82 * t)) + 0.12;
+    for (const side of [-1, 1]) v.push(0, y0, z0, 0, y1, z1, side * len, y0 - len * 0.45, z0 + len * 0.55);
+    const [z2, y2] = rib(Math.max(t - 0.06, 0));
+    v.push(-0.04, y2, z2, 0.04, y2, z2, 0, y1, z1);
   }
-  g.rotateX(-Math.PI / 2.6);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
   g.computeVertexNormals();
   return g;
 }
@@ -80,8 +86,17 @@ function boat() {
 export function createRiver(uniforms, quality) {
   const group = new THREE.Group();
   const normals = waterNormals();
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(420, 22, 1, 1),
-    new THREE.MeshStandardMaterial({ color: 0x0c1a2a, roughness: 0.2, metalness: 0.0, envMapIntensity: 0.6, normalMap: normals, normalScale: new THREE.Vector2(0.5, 0.5) }));
+  const plane = new THREE.PlaneGeometry(420, 22);
+  // a true mirror of the city (one extra scene render); phones keep the cheaper sky-only reflection
+  const mirror = quality.tier !== 'low';
+  const water = mirror
+    ? new Water(plane, { textureWidth: 1024, textureHeight: 1024, waterNormals: normals, waterColor: 0x0a1626, sunColor: 0x000000, distortionScale: 1.1, fog: true })
+    : new THREE.Mesh(plane, new THREE.MeshStandardMaterial({ color: 0x0c1a2a, roughness: 0.2, metalness: 0.0, envMapIntensity: 0.6, normalMap: normals, normalScale: new THREE.Vector2(0.5, 0.5) }));
+  if (mirror) {
+    water.material.uniforms.size.value = 9;
+    const draw = water.onBeforeRender;
+    water.onBeforeRender = (rn, sc, cam) => { if (!sc.overrideMaterial) draw(rn, sc, cam); }; // skip the depth-of-field depth pass
+  }
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, 0.02, RIVER_Z); // just above the ground plane, which runs underneath
   water.receiveShadow = true;
@@ -112,7 +127,7 @@ export function createRiver(uniforms, quality) {
 
   // palms: trunks and fronds as two instanced meshes, swaying in a vertex shader
   const palms = quality.tier === 'low' ? 26 : 60;
-  const fronds = 8;
+  const fronds = 15;
   const trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 6, 7, 6);
   const tp = trunkGeo.attributes.position;
   for (let i = 0; i < tp.count; i++) {
@@ -132,8 +147,9 @@ export function createRiver(uniforms, quality) {
   const e = new THREE.Euler();
   for (let i = 0; i < palms; i++) {
     const far = i % 3 !== 0;
-    const x = r() * 300 - 150;
+    let x = r() * 300 - 150;
     const z = far ? RIVER_Z + 13 + r() * 16 : RIVER_Z - 12 - r() * 2; // near bank sits between downtown and the water
+    if (far && Math.abs(x + 14) < 12) x += 26; // keep the closing view across the river open
     const s = 0.8 + r() * 0.5;
     const yaw = r() * Math.PI * 2;
     q.setFromEuler(e.set(0, yaw, 0));
@@ -141,20 +157,32 @@ export function createRiver(uniforms, quality) {
     trunks.setMatrixAt(i, m);
     const top = new THREE.Vector3(0.04 * 36 * s, 6 * s, 0).applyQuaternion(q).add(new THREE.Vector3(x, 0, z));
     for (let k = 0; k < fronds; k++) {
-      q.setFromEuler(e.set(0, (k / fronds) * Math.PI * 2 + r() * 0.3, 0));
-      m.compose(top, q, new THREE.Vector3(s, s, s));
+      const young = k % 3 === 0; // inner fronds stand up, outer ones arch over
+      q.setFromEuler(e.set(young ? -0.75 : -0.1 + r() * 0.35, k * 2.4 + r() * 0.3, 0, 'YXZ'));
+      const f = s * (young ? 0.75 : 0.9 + r() * 0.2);
+      m.compose(top, q, new THREE.Vector3(f, f, f));
       leaves.setMatrixAt(i * fronds + k, m);
     }
   }
   trunks.castShadow = leaves.castShadow = true;
   group.add(trunks, leaves);
 
+  // shrubs that soften the waterline between the houses and the river
+  const shrubs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.8, 1), new THREE.MeshStandardMaterial({ color: 0x23462f, roughness: 1, flatShading: true }), 220);
+  for (let i = 0; i < 220; i++) {
+    const s = 0.5 + r() * 0.8;
+    m.compose(new THREE.Vector3(r() * 260 - 130, 0.15, RIVER_Z - 11.2 + r() * 0.9), q.setFromEuler(e.set(r() * 3, r() * 3, 0)), new THREE.Vector3(s * (1 + r()), s * (0.5 + r() * 0.6), s));
+    shrubs.setMatrixAt(i, m);
+  }
+  group.add(shrubs);
+
   const nouka = boat();
   group.add(nouka);
   return {
     group, nouka, water,
     update(t, night) {
-      normals.offset.set(t * 0.012, t * 0.006);
+      if (mirror) water.material.uniforms.time.value = t * 0.35;
+      else normals.offset.set(t * 0.012, t * 0.006);
       const u = Math.sin(t / 60) * 0.5 + 0.5; // drifts slowly back and forth
       nouka.position.set(-30 + u * 60, -0.05 + Math.sin(t * 1.4) * 0.04, RIVER_Z - 2);
       nouka.rotation.set(Math.sin(t * 1.1) * 0.025, Math.cos(t / 60) > 0 ? 0 : Math.PI, Math.sin(t * 0.9) * 0.02);

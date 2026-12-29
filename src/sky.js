@@ -3,9 +3,9 @@ import * as THREE from 'three';
 
 // Same palettes as the profile banner: sky top, middle, horizon.
 const SKIES = {
-  night: ['#06070D', '#1A1240', '#0B0D14'],
-  dawn: ['#2B3270', '#F29A86', '#FFD9A8'],
-  dusk: ['#2A3468', '#C97F7A', '#FFC79A'],
+  night: ['#101633', '#3A2F78', '#0B0D14'],
+  dawn: ['#5466AC', '#EFBBAA', '#FFDDB0'],
+  dusk: ['#4A5796', '#DDAFB4', '#FFD3A6'],
   day: ['#2F7BD9', '#7DB8F0', '#CFE8FA'],
 };
 
