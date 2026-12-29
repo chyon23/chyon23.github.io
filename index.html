@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chyon Adhikary · a night in the contribution city</title>
+  <meta name="description" content="Chyon Adhikary: machine learning for wearable sensing, and software for business data. A 3D city built from a year of GitHub contributions, under the live sky of Dhaka.">
+  <meta name="theme-color" content="#0B0D14">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div class="loader" aria-hidden="true">building the city…</div>
+
+  <header class="top">
+    <a href="https://github.com/chyon23">~/chyon23</a>
+  </header>
+
+  <aside class="clock" aria-label="Time of day">
+    <span id="clock">Dhaka</span>
+    <input id="hour" type="range" min="0" max="23.99" step="0.05" value="12" aria-label="Scrub the hour of day">
+    <button id="live" type="button" hidden>live</button>
+  </aside>
+
+  <main>
+    <section class="panel left hero">
+      <div class="box">
+      <p class="kicker">data science · machine learning · software</p>
+      <h1>Chyon Adhikary</h1>
+      <p>Machine learning for wearable sensing, and software that turns messy business data into figures people can trust.</p>
+      <p class="hint">Scroll down through the city. The sky follows the real time and weather in Dhaka.</p>
+      </div>
+    </section>
+
+    <section class="panel right">
+      <div class="box">
+      <p class="kicker">Contribution city</p>
+      <h2>A year of work, one building per day</h2>
+      <p>Downtown is my GitHub contribution graph: 53 weeks by 7 days. A building's height is that day's contributions, and its windows light up on days I pushed code.</p>
+      <dl class="facts">
+        <div><dt>contributions, 12 months</dt><dd data-total>–</dd></div>
+        <div><dt>own public repositories</dt><dd data-repos>–</dd></div>
+        <div><dt>top language</dt><dd data-lang>–</dd></div>
+      </dl>
+      </div>
+    </section>
+
+    <section class="panel left">
+      <div class="box">
+      <p class="kicker">Selected work</p>
+      <h2>Built for the street, not the demo</h2>
+      <a class="card" href="https://github.com/chyon23/MIS-Platform">
+        <strong>MIS Platform</strong>
+        <span>Reporting layer for multi-branch businesses in Bangladesh. Branch files arrive by web, email or Tally; they are checked, approved and turned into KPIs and alerts. FastAPI · PostgreSQL · React.</span>
+      </a>
+      <a class="card" href="https://github.com/chyon23/Starbase-CAM">
+        <strong>Starbase Vision Attendance</strong>
+        <span>Face-recognition attendance on a laptop CPU, with an HR review queue for borderline matches and ERP sync. InsightFace · pgvector · FastAPI.</span>
+      </a>
+      </div>
+    </section>
+
+    <section class="panel right">
+      <div class="box">
+      <p class="kicker">Monsoon walk</p>
+      <h2>Borsha on the avenue</h2>
+      <p>In Dhaka the rain arrives all at once. On this stretch it always rains, whatever the weather outside: thousands of drops fall on the GPU, lightning flickers, and the asphalt turns into a rippling mirror for the street lamps.</p>
+      </div>
+    </section>
+
+    <section class="panel left">
+      <div class="box">
+      <p class="kicker">The busiest day</p>
+      <h2>The tower with the red light</h2>
+      <p>On <b data-busiest>–</b> I made <b data-busiest-n>–</b> contributions, more than on any other day this year. That is the tallest building downtown.</p>
+      </div>
+    </section>
+
+    <section class="panel right">
+      <div class="box">
+      <p class="kicker">Research · undergraduate thesis</p>
+      <h2>TCSeq-Net: reading a night of sleep from a wristband</h2>
+      <p>The neon line over the city is a hypnogram. TCSeq-Net stages sleep from wrist accelerometry and heart rate, and says how sure it is about every 30-second epoch.</p>
+      <dl class="facts">
+        <div><dt>macro-F1, 43 subjects</dt><dd>0.628</dd></div>
+        <div><dt>over a time-aware CNN+TCN</dt><dd>+0.021</dd></div>
+        <div><dt>accuracy, 30% least certain deferred</dt><dd>66.6%</dd></div>
+      </dl>
+      </div>
+    </section>
+
+    <section class="panel left end">
+      <div class="box">
+      <p class="kicker">From the river</p>
+      <h2>That's the city. Thanks for the walk.</h2>
+      <p>Drag the clock in the corner to see the city at any hour. To reach me, open an issue on any of my repositories.</p>
+      <a class="button" href="https://github.com/chyon23">github.com/chyon23</a>
+      </div>
+    </section>
+  </main>
+
+  <noscript><p class="noscript">This page draws a 3D city with WebGL and needs JavaScript. The profile is at <a href="https://github.com/chyon23">github.com/chyon23</a>.</p></noscript>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
