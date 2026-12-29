@@ -28,7 +28,7 @@ const windowShader = (uniforms) => (shader) => {
       vec2 g = vBUv * cells; vec2 f = fract(g); vec2 id = floor(g);
       winMask = vSide * step(0.22, f.x) * step(f.x, 0.78) * step(0.25, f.y) * step(f.y, 0.78) * step(0.6, vFace.y) * step(id.y, cells.y - 1.0);
       winLit = step(h21(id + vSeed * 17.0), vLit);
-      roughnessFactor = mix(roughnessFactor, 0.06, winMask);`)
+      roughnessFactor = mix(roughnessFactor, 0.06 + 0.4 * uNight, winMask); // after dark the moon must not flare in the glass`)
     .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
       metalnessFactor = mix(metalnessFactor, 0.6, winMask * (1.0 - winLit * uNight));`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>

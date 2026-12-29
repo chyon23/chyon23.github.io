@@ -69,7 +69,7 @@ p { padding-bottom: 12px; }
   border-radius: 999px;
 }
 
-.clean main, .clean .top, .clean .clock { display: none; }
+.clean main, .clean .top, .clean .clock { visibility: hidden; } /* layout stays, so /?clean#city still scrolls */
 
 .noscript { position: fixed; inset: auto 0 40% 0; text-align: center; z-index: 9; }
 

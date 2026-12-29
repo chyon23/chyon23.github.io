@@ -70,7 +70,7 @@ composer.setPixelRatio(quality.dpr);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.42, 0.5, 0.88);
 composer.addPass(bloom);
-const bokeh = new BokehPass(scene, camera, { focus: 40, aperture: 0.00012, maxblur: 0.007 });
+const bokeh = new BokehPass(scene, camera, { focus: 40, aperture: 0.000035, maxblur: 0.0028 });
 bokeh.enabled = quality.dof && !reduceMotion;
 composer.addPass(bokeh);
 composer.addPass(new OutputPass());
@@ -163,6 +163,7 @@ let lastSkyKey = '';
 let lastEnv = 0;
 const tmpDir = new THREE.Vector3();
 let windowsOn = 0;
+let fill = 0.2; // ambient light before lightning
 let night = 0;
 function updateSky(now) {
   const d = dhakaNow();
@@ -182,8 +183,10 @@ function updateSky(now) {
   const U = sky.uniforms;
   U.uTop.value.copy(top);
   U.uMid.value.copy(mid);
-  U.uLow.value.copy(low);
   night = Math.min(Math.max(-s.elev / 0.8, 0), 1);
+  low.lerp(new THREE.Color(0x1a2147), night * 0.85); // sky and fog share one horizon colour, so no hard edge
+  U.uLow.value.copy(low);
+  river.water.material.roughness = 0.2 + 0.3 * night; // a soft moon glade instead of a glare
   windowsOn = THREE.MathUtils.smoothstep(-s.elev, -0.35, 0.25);
   U.uNight.value = night;
   U.uCover.value = Math.max(weather.kind === 'clear' ? 0.12 : weather.cover, storm);
@@ -194,7 +197,7 @@ function updateSky(now) {
   if (s.p === null) sunDir.y = Math.min(s.elev * 0.3, -0.02);
   sunDir.normalize();
   U.uSunDir.value.copy(sunDir);
-  const sunWarm = new THREE.Color('#FF8A45').lerp(new THREE.Color('#FFF3D6'), Math.max(s.elev, 0) / 0.6);
+  const sunWarm = new THREE.Color('#FFB184').lerp(new THREE.Color('#FFF3D6'), Math.max(s.elev, 0) / 0.6);
   U.uSunCol.value.copy(sunWarm);
   U.uSunVis.value = THREE.MathUtils.clamp(s.elev * 4 + 0.6, 0, 1) * (1 - gloom * 0.9);
   // the moon drifts east to west low in the southern sky, where the opening view looks (artistic, not astronomical)
@@ -206,14 +209,14 @@ function updateSky(now) {
   const useSun = s.elev > -0.15;
   tmpDir.copy(useSun ? sunDir : moonDir);
   celestial.position.copy(tmpDir).multiplyScalar(260);
-  const moonLight = 0.5 * Math.sin(Math.PI * U.uPhase.value) + 0.1;
+  const moonLight = 1.5 * Math.sin(Math.PI * U.uPhase.value) + 0.5;
   celestial.color.copy(useSun ? sunWarm : new THREE.Color('#9fb0ff'));
-  celestial.intensity = useSun ? 4.2 * THREE.MathUtils.clamp(s.elev * 3 + 0.3, 0, 1) * (1 - gloom * 0.7) : moonLight * (1 - weather.cover * 0.7);
-  hemi.color.copy(mid);
-  hemi.intensity = 0.18 + 0.32 * Math.max(s.elev, 0) + (gloom ? 0.25 : 0); // low fill keeps sun shadows readable
+  celestial.intensity = useSun ? 4.2 * THREE.MathUtils.clamp(s.elev * 3 + 0.3, 0, 1) * (1 - gloom * 0.7) : moonLight * (1 - Math.max(weather.cover * 0.7, storm * 0.85));
+  hemi.color.copy(mid).lerp(new THREE.Color(0x7f93dc), Math.max(night * 0.85, 0.7 * (1 - Math.min(Math.abs(s.elev) / 0.5, 1)))); // moonlit fill: buildings stay readable after dark
+  fill = 0.18 + 0.32 * Math.max(s.elev, 0) + night * 1.5 * (1 - storm * 0.7) + (gloom ? 0.25 : 0); // low fill keeps sun shadows readable
   renderer.toneMappingExposure = 1.0 + night * 0.1;
 
-  scene.fog.color.copy(low).lerp(new THREE.Color(0x7d8494), 0.35 * (1 - night)).lerp(new THREE.Color(0x0b0d14), night * 0.6); // muted haze, not a red wall at sunset
+  scene.fog.color.copy(low).lerp(new THREE.Color(0x7d8494), 0.35 * (1 - night)); // muted haze, not a red wall at sunset
   scene.fog.density = 0.003 + night * 0.0015 + storm * 0.007 + (weather.kind === 'fog' ? 0.012 : weather.kind === 'haze' ? 0.006 : liveWet ? 0.004 : 0);
   const amount = Math.max(weather.kind === 'drizzle' ? 0.5 : liveWet ? 1 : 0, storm);
   rain.uniforms.uAmount.value = amount;
@@ -280,12 +283,10 @@ function frame() {
   if (city.special.beacon) city.special.beacon.visible = Math.floor(t * 1.2) % 2 === 0;
 
   const stormNow = stormAt(progress);
-  if (weather.kind === 'thunderstorm' || stormNow > 0.5) {
-    if (Math.random() < 0.003 + 0.004 * stormNow) flash = 1;
-    flash *= 0.86;
-    sky.uniforms.uFlash.value = flash * 0.6;
-    hemi.intensity += flash * 2;
-  }
+  if ((weather.kind === 'thunderstorm' || stormNow > 0.5) && Math.random() < 0.003 + 0.004 * stormNow) flash = 1;
+  flash *= 0.86;
+  sky.uniforms.uFlash.value = flash * 0.6;
+  hemi.intensity = fill + flash * 2; // set, never added to: updateSky does not reset it every frame
   composer.render();
 }
 
