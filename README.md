@@ -15,3 +15,12 @@ python scripts/build_data.py   # refresh public/data.json (needs the chyon23/chy
 ```
 
 Deployed to GitHub Pages by `.github/workflows/deploy.yml` on every push and once a day.
+
+## River loops for the GitHub profile
+
+A README cannot run WebGL, so the river at the bottom of [my profile](https://github.com/chyon23) is filmed from this scene code: `studio/river.js` draws it, one small AVIF loop per moment of the day. With the dev server on port 5199 (`npm run dev -- --port 5199`):
+
+```sh
+node scripts/render_river.mjs frames sunset=17.55,90,0,112   # name=hour, loop frames, first, last; "12w" is rain
+python scripts/river_loops.py frames ../github-profile/assets sunset
+```

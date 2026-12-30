@@ -13,13 +13,13 @@ export const waveAt = (x, z, t) => 0.045 * Math.sin(x * 0.55 + t * 0.9) + 0.035 
 
 const BED = { x0: -150, z0: -90, w: 300, l: 560 };
 
-function bedTexture() {
+function bedTexture(height) {
   const W = 256;
   const L = 512;
   const data = new Uint8Array(W * L);
   for (let j = 0; j < L; j++)
     for (let i = 0; i < W; i++) {
-      const y = groundAt(BED.x0 + ((i + 0.5) / W) * BED.w, BED.z0 + ((j + 0.5) / L) * BED.l);
+      const y = height(BED.x0 + ((i + 0.5) / W) * BED.w, BED.z0 + ((j + 0.5) / L) * BED.l);
       data[j * W + i] = 255 * THREE.MathUtils.clamp((y + 3.2) / 4, 0, 1);
     }
   const t = new THREE.DataTexture(data, W, L, THREE.RedFormat);
@@ -33,7 +33,7 @@ function patch(source, from, to) {
   return source.replace(from, to);
 }
 
-export function createWater(quality, uniforms) {
+export function createWater(quality, uniforms, height = groundAt) {
   const low = quality.tier === 'low';
   const geo = new THREE.PlaneGeometry(560, 560, 180, 180);
   const size = low ? 512 : quality.tier === 'mid' ? 768 : 2048;
@@ -43,7 +43,7 @@ export function createWater(quality, uniforms) {
   water.renderOrder = -1;
   water.position.set(0, 0, 190);
   const m = water.material;
-  Object.assign(m.uniforms, uniforms, { uBed: { value: bedTexture() }, uShallow: { value: new THREE.Color() }, uFoam: { value: new THREE.Color() } });
+  Object.assign(m.uniforms, uniforms, { uBed: { value: bedTexture(height) }, uShallow: { value: new THREE.Color() }, uFoam: { value: new THREE.Color() } });
   m.uniforms.size.value = 6;
   m.vertexShader = patch(m.vertexShader, 'void main() {', `uniform float uTime;\n${WAVE_GLSL}\nvoid main() {`);
   m.vertexShader = patch(m.vertexShader, 'vec4 mvPosition =  modelViewMatrix * vec4( position, 1.0 );',

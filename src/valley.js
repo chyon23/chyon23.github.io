@@ -35,7 +35,7 @@ const slopeAt = (x, z) => Math.hypot(groundAt(x + 0.8, z) - groundAt(x - 0.8, z)
 
 // ---------------------------------------------------------------- ground material
 /** Blends meadow, shore and rock by height and slope in world space, with relief taken from the texture heights. */
-function groundMaterial(tex, rockOnly) {
+export function groundMaterial(tex, rockOnly) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, envMapIntensity: 0.45 });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { tMeadow: { value: tex.meadow }, tSoil: { value: tex.soil }, tRock: { value: tex.rock } });
@@ -145,7 +145,7 @@ export function createTerrain(quality) {
 
 // ---------------------------------------------------------------- foliage helpers
 /** Plants bend in a travelling gust, and thin leaves let the sun or moon shine through them. */
-function plant(mat, uniforms, strength, glow) {
+export function plant(mat, uniforms, strength, glow) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uniforms.uTime;
     shader.uniforms.uGust = uniforms.uGust;
@@ -169,7 +169,7 @@ function plant(mat, uniforms, strength, glow) {
   return mat;
 }
 
-function instanced(geo, mat, matrices, colours) {
+export function instanced(geo, mat, matrices, colours) {
   const mesh = new THREE.InstancedMesh(geo, mat, matrices.length);
   matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
   colours?.forEach((c, i) => mesh.setColorAt(i, c));
@@ -191,7 +191,7 @@ function byStretch(items, size = 45) {
 const compose = (x, y, z, yaw, sx, sy = sx) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw), new THREE.Vector3(sx, sy, sx));
 
-function grassTuft(r, blades, width = 1) {
+export function grassTuft(r, blades, width = 1) {
   const pos = [];
   const col = [];
   for (let b = 0; b < blades; b++) {
@@ -214,7 +214,7 @@ function grassTuft(r, blades, width = 1) {
 }
 
 /** Kash, the white grass of Bengal's river banks: every plume is a spine with fine silky hairs. */
-function kashPlume(r) {
+export function kashPlume(r) {
   const pos = [];
   const col = [];
   const tri = (a, b, c, k0, k1) => { pos.push(...a, ...b, ...c); col.push(...k0, ...k0, ...k1); };
@@ -249,7 +249,7 @@ function plantGeometry(pos, col) {
 }
 
 /** A broadleaf tree grown by recursion: tapered, crooked branches carrying cards of real-looking leaves. */
-function growTree(seed, { spread = 0.55, lift = 0.16, card = 1.5, levels = 4 } = {}) {
+export function growTree(seed, { spread = 0.55, lift = 0.16, card = 1.5, levels = 4, tilt = 1.7 } = {}) {
   const r = rng(seed);
   const wood = [];
   const tips = [];
@@ -288,7 +288,7 @@ function growTree(seed, { spread = 0.55, lift = 0.16, card = 1.5, levels = 4 } =
     for (let i = 0; i < 2; i++) {
       const s = card * (0.75 + r() * 0.5);
       const g = new THREE.PlaneGeometry(s, s);
-      g.rotateX(-Math.PI / 2 + (r() - 0.5) * 1.7); // leaves mostly face the sky
+      g.rotateX(-Math.PI / 2 + (r() - 0.5) * tilt); // leaves mostly face the sky
       g.rotateY(r() * TAU);
       g.rotateZ((r() - 0.5) * 1.1);
       const o = new THREE.Vector3(r() - 0.5, (r() - 0.5) * 0.7, r() - 0.5).multiplyScalar(card * 0.6).add(t);
@@ -313,7 +313,7 @@ function growTree(seed, { spread = 0.55, lift = 0.16, card = 1.5, levels = 4 } =
 }
 
 /** A coconut palm: curved trunk and arching fronds made of combed leaflets. */
-function growPalm(seed) {
+export function growPalm(seed, round = false) { // round: a full coconut crown, for views from the side
   const r = rng(seed);
   const trunk = new THREE.CylinderGeometry(0.12, 0.2, 6.4, 10, 34, true);
   const tp = trunk.attributes.position;
@@ -352,14 +352,14 @@ function growPalm(seed) {
     g.computeVertexNormals();
     const young = k % 3 === 0;
     const s = young ? 0.75 : 0.9 + r() * 0.2;
-    g.applyMatrix4(new THREE.Matrix4().compose(top, new THREE.Quaternion().setFromEuler(new THREE.Euler(young ? -0.75 : -0.1 + r() * 0.35, k * 2.4, 0, 'YXZ')), new THREE.Vector3(s, s, s)));
+    g.applyMatrix4(new THREE.Matrix4().compose(top, new THREE.Quaternion().setFromEuler(new THREE.Euler(round ? -1.35 + 1.75 * (k / 19) + (r() - 0.5) * 0.25 : young ? -0.75 : -0.1 + r() * 0.35, k * 2.4, 0, 'YXZ')), new THREE.Vector3(s, s, s)));
     fronds.push(g);
   }
   return { wood: trunk, leaves: mergeGeometries(fronds) };
 }
 
 /** Photograph each tree once into a strip of pictures; the far forest is thousands of these on crossed cards. */
-function photographTrees(renderer, kinds, mats) {
+export function photographTrees(renderer, kinds, mats) {
   const size = 512;
   const rt = new THREE.WebGLRenderTarget(size * kinds.length, size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
   const cam = new THREE.OrthographicCamera(-5.2, 5.2, 10.2, -0.2, 0.1, 60);
@@ -384,7 +384,7 @@ function photographTrees(renderer, kinds, mats) {
   return rt.texture;
 }
 
-function farCard(k, n) {
+export function farCard(k, n) {
   const quads = [0, Math.PI / 2].map((yaw) => {
     const g = new THREE.PlaneGeometry(10.4, 10.4);
     g.translate(0, 5, 0);

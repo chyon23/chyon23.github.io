@@ -148,7 +148,7 @@ function waterJar(x, y, z, s = 1) {
   return j;
 }
 
-function house(r) {
+export function house(r) {
   const g = new THREE.Group();
   const floor = 1.5;
   for (let i = 0; i < 16; i++) g.add(box(0.385, 0.07, 5.2 + r() * 0.12, -3 + i * 0.4, floor + 0.05 + r() * 0.012, 0, wood)); // floorboards
@@ -178,7 +178,7 @@ function house(r) {
 }
 
 /** Bake a group of still parts into one mesh per material: hundreds of draw calls become a handful. */
-function bake(root) {
+export function bake(root) {
   root.updateMatrixWorld(true);
   const inverse = root.matrixWorld.clone().invert();
   const byMaterial = new Map();
@@ -198,6 +198,16 @@ function bake(root) {
     root.add(mesh);
   }
   return root;
+}
+
+/** Light every lamp, window and cone; `glow` runs from 0 by day to 1 at night. Returns the flicker for point lights. */
+export function setLamps(t, glow) {
+  cone.uniforms.uNight.value = glow;
+  cone.uniforms.uTime.value = t;
+  const f = glow * (0.94 + 0.06 * Math.sin(t * 7) * Math.sin(t * 3.1));
+  lampGlass.color.setRGB(0.55 + 2.6 * f, 0.36 + 1.4 * f, 0.18 + 0.42 * f);
+  windowGlow.color.setRGB(0.16 + 1.7 * f, 0.1 + 0.88 * f, 0.06 + 0.3 * f);
+  return f;
 }
 
 export const HOUSE_Z = 74;
@@ -241,11 +251,7 @@ export function createStructures() {
   return {
     group,
     update(t, glow) {
-      cone.uniforms.uNight.value = glow;
-      cone.uniforms.uTime.value = t;
-      const f = glow * (0.94 + 0.06 * Math.sin(t * 7) * Math.sin(t * 3.1));
-      lampGlass.color.setRGB(0.55 + 2.6 * f, 0.36 + 1.4 * f, 0.18 + 0.42 * f);
-      windowGlow.color.setRGB(0.16 + 1.7 * f, 0.1 + 0.88 * f, 0.06 + 0.3 * f);
+      const f = setLamps(t, glow);
       for (const l of lights) l.intensity = 15 * f;
     },
   };
