@@ -14,7 +14,7 @@ export const lilyPosition = (week, weekday) => {
 };
 
 function padGeometry() {
-  const g = new THREE.RingGeometry(0.02, 1, 56, 6, 0.1, Math.PI * 2 - 0.2); // the notch of a lily leaf
+  const g = new THREE.RingGeometry(0.02, 1, 52, 4, 0.1, Math.PI * 2 - 0.2); // the notch of a lily leaf
   g.rotateX(-Math.PI / 2);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {

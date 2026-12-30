@@ -50,9 +50,9 @@ function groundMaterial(tex, rockOnly) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D tMeadow, tSoil, tRock; varying vec3 vWp, vWn; float gHeight, gWet;
-        vec4 layer(sampler2D t, vec2 p) { // two scales mixed, so the tile never shows
-          vec4 a = texture2D(t, p), b = texture2D(t, p.yx * 0.23 + 0.37);
-          return mix(a, b, 0.42);
+        vec3 gx, gy; // position derivatives, taken once so that layers which do not show can be skipped
+        vec4 layer(sampler2D t, vec2 p, vec2 dx, vec2 dy) { // two scales mixed, so the tile never shows
+          return mix(textureGrad(t, p, dx, dy), textureGrad(t, p.yx * 0.23 + 0.37, dx.yx * 0.23, dy.yx * 0.23), 0.42);
         }
         vec3 relief(vec3 n, float h, float k) {
           vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
@@ -62,10 +62,13 @@ function groundMaterial(tex, rockOnly) {
         }`)
       .replace('#include <map_fragment>', `
         vec3 an = abs(normalize(vWn)); float steep = ${rockOnly ? '1.0' : 'smoothstep(0.17, 0.36, 1.0 - vWn.y)'};
-        vec4 rock = layer(tRock, vWp.zy * 0.11) * an.x + layer(tRock, vWp.xy * 0.11) * an.z;
-        rock /= an.x + an.z + 1e-4; // steep ground only, so the top projection is not needed
-        vec4 grass = layer(tMeadow, vWp.xz * 0.34);
-        vec4 soil = layer(tSoil, vWp.xz * 0.27);
+        gx = dFdx(vWp); gy = dFdy(vWp);
+        vec4 rock = vec4(0.5);
+        if (steep > 0.0) rock = (layer(tRock, vWp.zy * 0.11, gx.zy * 0.11, gy.zy * 0.11) * an.x + layer(tRock, vWp.xy * 0.11, gx.xy * 0.11, gy.xy * 0.11) * an.z)
+          / (an.x + an.z + 1e-4); // steep ground only, so the top projection is not needed
+        vec4 grass = vec4(0.4), soil = vec4(0.5);
+        if (steep < 1.0) grass = layer(tMeadow, vWp.xz * 0.34, gx.xz * 0.34, gy.xz * 0.34);
+        if (steep < 1.0 && vWp.y < 1.9) soil = layer(tSoil, vWp.xz * 0.27, gx.xz * 0.27, gy.xz * 0.27);
         float shore = 1.0 - smoothstep(0.3, 1.15, vWp.y + (soil.a - 0.5) * 0.9 + (grass.a - 0.4) * 0.5); // the taller texture wins at the seam
         vec4 g = mix(mix(grass, soil, shore), rock, clamp(steep + (rock.a - 0.5) * steep * (1.0 - steep) * 3.0, 0.0, 1.0));
         gHeight = g.a;
@@ -84,7 +87,7 @@ export function createTerrain(quality) {
   const tex = { meadow: meadow(), soil: shoreSoil(), rock: rockFace() };
   const group = new THREE.Group();
   // rows and columns bunch up around the river, where the camera is
-  const N = low ? 180 : 320;
+  const N = { low: 180, mid: 240, high: 320 }[quality.tier];
   const geo = new THREE.PlaneGeometry(1, 1, N, N);
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) {
@@ -107,6 +110,7 @@ export function createTerrain(quality) {
   geo.setAttribute('color', new THREE.BufferAttribute(colours, 3));
   const mesh = new THREE.Mesh(geo, groundMaterial(tex, false));
   mesh.receiveShadow = mesh.castShadow = true;
+  mesh.renderOrder = 1; // its shader is heavy: draw it only where nothing stands in front
   group.add(mesh);
 
   // boulders and stones along the waterline: spheres broken up by noise
@@ -415,15 +419,18 @@ export function createFoliage(renderer, quality, uniforms, clear) {
     const patch = 0.5 + 0.5 * simplex.noise(x * 0.05, z * 0.05);
     if (y < 0.34 || slopeAt(x, z) > 0.9 || r() > 0.35 + patch) continue; // thick in some places, thin in others
     c.setHSL(0.18 + 0.075 * patch + r() * 0.025, 0.5 + r() * 0.12, 0.11 + r() * 0.06);
-    tufts.push({ z, near: Math.abs(x - riverX(z)) - riverHalf(z) < 9, m: compose(x, y - 0.04, z, r() * TAU, 0.8 + r() * 0.6, 0.6 + patch * 0.7 + r() * 0.5), c: c.clone() });
+    tufts.push({ x, z, near: Math.abs(x - riverX(z)) - riverHalf(z) < 9, m: compose(x, y - 0.04, z, r() * TAU, 0.8 + r() * 0.6, 0.6 + patch * 0.7 + r() * 0.5), c: c.clone() });
   }
   const grassMat = plant(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), uniforms, 0.11, 0.55);
   // full tufts beside the water, where the camera passes; fewer, wider blades behind them
-  for (const [near, geo] of [[true, grassTuft(r, quality.tier === 'low' ? 8 : 13)], [false, grassTuft(r, 5, 2)]]) for (const bin of byStretch(tufts.filter((t) => t.near === near), 30)) {
-    const g = instanced(geo, grassMat, bin.map((b) => b.m), bin.map((b) => b.c));
+  const [full, sparse] = [grassTuft(r, quality.tier === 'low' ? 8 : 13), grassTuft(r, 5, 2)];
+  const lawns = [];
+  for (const near of [true, false]) for (const side of [-1, 1]) for (const bin of byStretch(tufts.filter((t) => t.near === near && (t.x > riverX(t.z)) === (side > 0)), 20)) {
+    const g = instanced(near ? full : sparse, grassMat, bin.map((b) => b.m), bin.map((b) => b.c));
     g.receiveShadow = true;
     g.layers.set(1);
     group.add(g);
+    if (near) lawns.push(g);
   }
 
   const kash = [];
@@ -460,18 +467,9 @@ export function createFoliage(renderer, quality, uniforms, clear) {
     if (y < 0.7 || slopeAt(x, z) > 0.75 || clear(x, z, 12)) continue;
     const nearWater = Math.abs(x - riverX(z)) - riverHalf(z) < 16;
     const k = nearWater && r() < 0.42 ? 3 : r() < 0.18 ? 2 : r() < 0.5 ? 0 : 1;
-    stands[k].push({ z, m: compose(x, y - 0.15, z, r() * TAU, 0.75 + r() * 0.65) });
+    stands[k].push({ x, z, m: compose(x, y - 0.15, z, r() * TAU, 0.75 + r() * 0.65) });
     n++;
   }
-  kinds.forEach(({ wood, leaves }, k) => {
-    for (const bin of byStretch(stands[k], 90)) {
-      const ms = bin.map((b) => b.m);
-      const w = instanced(wood, mats[k][0], ms);
-      const l = instanced(leaves, mats[k][1], ms);
-      w.castShadow = l.castShadow = w.receiveShadow = true; // crowns carry their own shading, flat leaf cards would shadow themselves blue
-      group.add(w, l);
-    }
-  });
 
   // the forest that climbs the hills
   const picture = photographTrees(renderer, kinds, mats);
@@ -490,5 +488,43 @@ export function createFoliage(renderer, quality, uniforms, clear) {
     n++;
   }
   far.forEach(([ms, cs], k) => { if (ms.length) group.add(instanced(farCard(k, kinds.length), farMat, ms, cs)); });
-  return group;
+
+  // riverside trees: real branches and leaves nearby, their photograph in the distance, nothing outside the view
+  const groves = kinds.map(({ wood, leaves }, k) => {
+    const ms = stands[k].map((t) => t.m);
+    const meshes = [instanced(wood, mats[k][0], ms), instanced(leaves, mats[k][1], ms), instanced(farCard(k, kinds.length), farMat, ms)];
+    for (const m of meshes) m.frustumCulled = false; // culled tree by tree below
+    meshes[0].castShadow = meshes[1].castShadow = meshes[0].receiveShadow = true; // crowns carry their own shading, flat leaf cards would shadow themselves blue
+    group.add(...meshes);
+    return meshes;
+  });
+  const reach = { low: 60, mid: 85, high: 160 }[quality.tier];
+  const seen = { at: new THREE.Vector3(Infinity), dir: new THREE.Vector3(), fov: 0 };
+  const dir = new THREE.Vector3();
+  const update = (camera) => {
+    camera.getWorldDirection(dir);
+    const spread = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+    if (seen.at.distanceToSquared(camera.position) < 0.25 && seen.dir.dot(dir) > 0.9998 && seen.fov === spread) return;
+    seen.at.copy(camera.position);
+    seen.dir.copy(dir);
+    seen.fov = spread;
+    const flat = Math.hypot(dir.x, dir.z) || 1;
+    const [fx, fz] = [dir.x / flat, dir.z / flat];
+    groves.forEach(([wood, leaves, card], k) => {
+      let [n, f] = [0, 0];
+      for (const t of stands[k]) {
+        const [dx, dz] = [t.x - camera.position.x, t.z - camera.position.z];
+        const d = Math.hypot(dx, dz);
+        const ahead = dx * fx + dz * fz;
+        // sideways only: a crown above the picture still shows in the river; the margin keeps long shadows
+        if (d > 25 && (ahead < 0 || Math.abs(dz * fx - dx * fz) > ahead * spread + 16)) continue;
+        if (d < reach) { wood.setMatrixAt(n, t.m); leaves.setMatrixAt(n++, t.m); } else card.setMatrixAt(f++, t.m);
+      }
+      wood.count = leaves.count = n;
+      card.count = f;
+      for (const m of [wood, leaves, card]) m.instanceMatrix.needsUpdate = true;
+    });
+    for (const g of lawns) g.geometry = g.boundingSphere.center.distanceTo(camera.position) > 45 ? sparse : full;
+  };
+  return { group, update };
 }

@@ -3,15 +3,15 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { Pass } from 'three/addons/postprocessing/Pass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createSky, skyColors } from './sky.js';
 import { createTerrain, createFoliage, groundAt, riverHalf, riverX } from './valley.js';
 import { createWater } from './water.js';
 import { createLilies } from './lilies.js';
 import { createStructures, createBoat, HOUSE_Z } from './structures.js';
-import { createMist, createSwarm, GodRays } from './swarm.js';
+import { createMist, createSwarm, LightPass } from './swarm.js';
 import { createRain } from './rain.js';
 import { dhakaNow, fmtHours, moonPhase, skyState, LAT, LON } from './time.js';
 
@@ -77,17 +77,38 @@ function refreshEnvironment() {
 
 // ---------------------------------------------------------------- post-processing
 // the scene is drawn into this buffer, so this is where anti-aliasing has to happen
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: quality.samples }));
+// 11-11-10 bit floats hold the same light in half the memory traffic, which is what integrated GPUs run out of
+const buffer = quality.samples ? { type: THREE.HalfFloatType, samples: quality.samples } : { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat };
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, buffer));
 composer.setPixelRatio(quality.dpr);
 composer.addPass(new RenderPass(scene, camera));
-const rays = new ShaderPass(GodRays);
+const rays = new LightPass(buffer);
 composer.addPass(rays);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.22, 0.35, 1);
 const bloomSize = bloom.setSize.bind(bloom);
 bloom.setSize = (w, h) => bloomSize(w / 2, h / 2); // a glow has no fine detail to lose
+if (!quality.samples) for (const t of [bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) Object.assign(t.texture, buffer);
 composer.addPass(bloom);
-composer.addPass(new OutputPass());
-if (!quality.samples) composer.addPass(new SMAAPass()); // on integrated GPUs multisampling alone costs half the frame
+/** Tone mapping, then edge smoothing on an ordinary 8-bit picture: on integrated GPUs multisampling alone costs half the frame. */
+class FinishPass extends Pass {
+  output = new OutputPass();
+  smaa = new SMAAPass();
+  picture = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  constructor() {
+    super();
+    this.smaa.renderToScreen = true;
+    for (const t of [this.smaa._edgesRT, this.smaa._weightsRT]) t.texture.type = THREE.UnsignedByteType;
+  }
+  setSize(w, h) {
+    this.picture.setSize(w, h);
+    this.smaa.setSize(w, h);
+  }
+  render(r, write, read) {
+    this.output.render(r, this.picture, read);
+    this.smaa.render(r, null, this.picture);
+  }
+}
+composer.addPass(quality.samples ? new OutputPass() : new FinishPass());
 
 // ---------------------------------------------------------------- content and scroll path
 const data = await fetch(`${import.meta.env.BASE_URL}data.json`).then((r) => r.json());
@@ -130,7 +151,8 @@ const posCurve = new THREE.CatmullRomCurve3(KEYS.map(([p]) => new THREE.Vector3(
 const tgtCurve = new THREE.CatmullRomCurve3(KEYS.map(([, t]) => new THREE.Vector3(...t)), false, 'centripetal');
 // plants keep clear of every point the camera passes
 const track = posCurve.getPoints(90);
-scene.add(createFoliage(renderer, quality, shared, (x, z, radius = 5) => track.some((c) => Math.hypot(c.x - x, c.z - z) < radius) || (Math.abs(z - HOUSE_Z - 3) < 14 && x > RX(z)) || Math.abs(z - HOUSE_Z - 34) < 7));
+const foliage = createFoliage(renderer, quality, shared, (x, z, radius = 5) => track.some((c) => Math.hypot(c.x - x, c.z - z) < radius) || (Math.abs(z - HOUSE_Z - 3) < 14 && x > RX(z)) || Math.abs(z - HOUSE_Z - 34) < 7);
+scene.add(foliage.group);
 const sections = [...document.querySelectorAll('.panel')];
 const MONSOON = 3; // index of the monsoon walk in KEYS and in the page
 // how deep we are in the monsoon section: 1 at its key view, fading over half a section either side
@@ -293,7 +315,8 @@ const shadowAt = new THREE.Vector3();
 let flash = 0;
 let frames = 0;
 function frame() {
-  renderer.shadowMap.needsUpdate = frames++ % (quality.tier === 'high' ? 1 : 4) === 0;
+  renderer.shadowMap.needsUpdate = quality.tier === 'high' || frames % 6 === 1; // odd frames, because the mirror redraws on even ones
+  frames++;
   timer.update();
   const dt = Math.min(timer.getDelta(), 0.1);
   const t = timer.getElapsed();
@@ -305,6 +328,7 @@ function frame() {
   // a slow breathing drift so the view is never perfectly still
   if (!reduceMotion) camera.position.y += Math.sin(t * 0.35) * 0.08;
   camera.lookAt(look);
+  foliage.update(camera);
 
   shared.uTime.value = t;
   sky.uniforms.uTime.value = t;

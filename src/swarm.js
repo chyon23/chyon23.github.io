@@ -1,6 +1,7 @@
 // The swarm: thousands of points that wander like birds or fireflies, then gather into a readable chart and let go again.
 // All motion happens in the vertex shader; the CPU only sets where the flock is and how far each shape has formed.
 import * as THREE from 'three';
+import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 import { rng } from './textures.js';
 
 // Stylised night: (minutes, stage) 0=Wake 1=REM 2=Light 3=Deep. Illustrative, as on the profile.
@@ -152,27 +153,56 @@ export function createMist(count, spots) {
 }
 
 /** Volumetric light: brightness is dragged from the sun or moon across the frame, so trees and hills cut shafts into it. */
-export const GodRays = {
-  uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uColor: { value: new THREE.Color() }, uStrength: { value: 0 }, uFloor: { value: 0.6 } },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform vec2 uSun; uniform vec3 uColor; uniform float uStrength, uFloor; varying vec2 vUv;
-    void main() {
-      vec4 base = texture2D(tDiffuse, vUv);
-      if (uStrength > 0.001) {
-        const int N = 16;
-        vec2 step = (uSun - vUv) / float(N) * 0.92;
-        vec2 p = vUv + step * fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453); // dithered start hides the bands
-        float sum = 0.0, w = 1.0;
-        for (int i = 0; i < N; i++) {
-          vec3 s = texture2D(tDiffuse, clamp(p, 0.001, 0.999)).rgb;
-          sum += min(max(dot(s, vec3(0.3, 0.55, 0.15)) - uFloor, 0.0), 1.2) * w;
-          w *= 0.92; p += step;
-        }
-        base.rgb += uColor * (sum / float(N)) * uStrength;
-      }
-      base.rgb = pow(max(base.rgb, 0.0) / 0.18, vec3(1.14)) * 0.18; // gentle contrast around middle grey
-      base.rgb = max(mix(vec3(dot(base.rgb, vec3(0.2126, 0.7152, 0.0722))), base.rgb, 1.22), 0.0); // a little more colour than AgX keeps
-      gl_FragColor = base;
-    }`,
-};
+const full = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+
+/** Light shafts from the sun or moon, plus the colour grade. The shafts are soft, so they are gathered at a third of the size; the picture itself is never scaled. */
+export class LightPass extends Pass {
+  constructor(buffer) {
+    super();
+    this.uniforms = { tDiffuse: { value: null }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uColor: { value: new THREE.Color() }, uStrength: { value: 0 }, uFloor: { value: 0.6 }, tRays: { value: null } };
+    this.small = new THREE.WebGLRenderTarget(1, 1, { ...buffer, samples: 0, depthBuffer: false });
+    this.gather = new FullScreenQuad(new THREE.ShaderMaterial({
+      uniforms: this.uniforms, vertexShader: full, depthTest: false, depthWrite: false,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tDiffuse; uniform vec2 uSun; uniform vec3 uColor; uniform float uStrength, uFloor; varying vec2 vUv;
+        void main() {
+          const int N = 28;
+          vec2 step = (uSun - vUv) / float(N) * 0.92;
+          vec2 p = vUv + step * fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453); // dithered start hides the bands
+          float sum = 0.0, w = 1.0;
+          for (int i = 0; i < N; i++) {
+            vec3 s = texture2D(tDiffuse, clamp(p, 0.001, 0.999)).rgb;
+            sum += min(max(dot(s, vec3(0.3, 0.55, 0.15)) - uFloor, 0.0), 1.2) * w;
+            w *= 0.955; p += step;
+          }
+          gl_FragColor = vec4(uColor * (sum / float(N)) * uStrength, 1.0);
+        }`,
+    }));
+    this.combine = new FullScreenQuad(new THREE.ShaderMaterial({
+      uniforms: this.uniforms, vertexShader: full, depthTest: false, depthWrite: false,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tDiffuse, tRays; uniform float uStrength; varying vec2 vUv;
+        void main() {
+          vec4 base = texture2D(tDiffuse, vUv);
+          if (uStrength > 0.001) base.rgb += texture2D(tRays, vUv).rgb;
+          base.rgb = pow(max(base.rgb, 0.0) / 0.18, vec3(1.14)) * 0.18; // gentle contrast around middle grey
+          base.rgb = max(mix(vec3(dot(base.rgb, vec3(0.2126, 0.7152, 0.0722))), base.rgb, 1.22), 0.0); // a little more colour than AgX keeps
+          gl_FragColor = base;
+        }`,
+    }));
+  }
+  setSize(w, h) {
+    this.small.setSize(Math.ceil(w / 3), Math.ceil(h / 3));
+  }
+  render(renderer, write, read) {
+    this.uniforms.tDiffuse.value = read.texture;
+    this.uniforms.tRays.value = null; // never read a texture while drawing into it
+    if (this.uniforms.uStrength.value > 0.001) {
+      renderer.setRenderTarget(this.small);
+      this.gather.render(renderer);
+      this.uniforms.tRays.value = this.small.texture;
+    }
+    renderer.setRenderTarget(write);
+    this.combine.render(renderer);
+  }
+}

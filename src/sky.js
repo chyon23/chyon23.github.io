@@ -111,6 +111,7 @@ void main() {
     }
   }
   c += vec3(0.8, 0.85, 1.0) * uFlash;
+  c *= 1.0 + 0.03 * (hash2(gl_FragCoord.xy) - 0.5); // finer than the eye sees, hides colour steps in the smooth sky
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -126,6 +127,6 @@ export function createSky() {
     new THREE.ShaderMaterial({ uniforms, vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false }),
   );
   mesh.frustumCulled = false;
-  mesh.renderOrder = -1;
+  mesh.renderOrder = 2; // after everything solid, so hills and trees hide most of its clouds and stars
   return { mesh, uniforms };
 }
