@@ -46,14 +46,17 @@ main { position: relative; z-index: 2; }
 /* shade under the words only: the scene stays open everywhere else */
 .panel::before {
   content: ''; position: absolute; z-index: -1; inset: 0 -24vw; pointer-events: none;
-  background: radial-gradient(closest-side, rgb(var(--rosewood) / 0.8), rgb(var(--rosewood) / 0.62) 45%, transparent);
+  background: radial-gradient(closest-side, rgb(var(--rosewood) / 0.64), rgb(var(--rosewood) / 0.46) 50%, transparent);
 }
+.panel.hero::before { inset: 8% -8vw 0 -20vw; }
 .panel.low::before { inset: 38% -30vw -12%; }
 .ready .panel > * { opacity: 0; transform: translateY(26px); transition: opacity 0.9s var(--ease), transform 0.9s var(--ease); }
 .ready .panel.in > * { opacity: 1; transform: none; }
 .ready .panel.in > :nth-child(2) { transition-delay: 0.09s; }
 .ready .panel.in > :nth-child(n + 3) { transition-delay: 0.18s; }
 
+h1, h2, h3, p, dt, dd { text-shadow: 0 1px 14px rgb(var(--rosewood) / 0.75); }
+.button { text-shadow: none; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 400; margin: 0; text-wrap: balance; }
 h1 { font-size: clamp(44px, 7.4vw, 100px); line-height: 0.98; letter-spacing: -0.025em; font-weight: 350; }
 h2 { font-size: clamp(32px, 3.6vw, 50px); line-height: 1.06; letter-spacing: -0.015em; }
