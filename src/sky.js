@@ -3,10 +3,10 @@ import * as THREE from 'three';
 
 // Same palettes as the profile banner: sky top, middle, horizon.
 const SKIES = {
-  night: ['#101633', '#3A2F78', '#0B0D14'],
-  dawn: ['#5466AC', '#EFBBAA', '#FFDDB0'],
-  dusk: ['#4A5796', '#DDAFB4', '#FFD3A6'],
-  day: ['#2F7BD9', '#7DB8F0', '#CFE8FA'],
+  night: ['#070A1E', '#1C1A4A', '#0B0D14'],
+  dawn: ['#4A64A8', '#DDA99A', '#F8CB98'],
+  dusk: ['#37498F', '#CC8A86', '#F5B06E'],
+  day: ['#1C5FB4', '#579BDA', '#A8CDE6'],
 };
 
 const col = (h) => new THREE.Color(h);
@@ -20,10 +20,10 @@ export function skyColors(elev, morning, gloom) {
   const gold = SKIES[morning ? 'dawn' : 'dusk'];
   let set = elev <= 0 ? mixSet(SKIES.night, gold, 1 + elev) : mixSet(gold, SKIES.day, elev / 0.45);
   if (gloom > 0) {
-    const grey = elev > 0 ? col('#5B6478') : col('#1C2030');
+    const grey = elev > 0 ? col('#333A48') : col('#0E1019');
     set = set.map((c) => c.clone().lerp(grey, gloom));
   }
-  return set.map((c) => c.convertSRGBToLinear());
+  return set; // THREE.Color already converts hex to linear
 }
 
 const vert = /* glsl */ `

@@ -1,11 +1,12 @@
 # chyon23.github.io
 
-A 3D city built from a year of my GitHub contributions, under the live sky of Dhaka.
-Scroll through it at **https://chyon23.github.io**.
+My portfolio as a 3D river valley, in the live light and weather of Dhaka.
+Scroll downstream at **https://chyon23.github.io**.
 
-- One building per day of the contribution graph; lit windows are days I pushed code
-- Sky, sun, moon phase and weather follow the real time in Dhaka (Open-Meteo, no key)
-- Procedural geometry and textures, PBR materials, GPU instancing, shadow mapping, bloom, depth of field and a scroll-driven camera, in [Three.js](https://threejs.org)
+- Every lily leaf is one day of my GitHub year; a shapla flower opens on days with contributions
+- A swarm of points gathers into two charts: my last 30 days on GitHub, and a hypnogram (illustrative) for my thesis
+- Noise-displaced terrain and waves, procedural trees, houses and boat, instanced foliage, PBR materials, shadow mapping, a mirrored water shader, volumetric light shafts, emissive lanterns and GPU particles, in [Three.js](https://threejs.org)
+- `?hour=17.1` opens the valley at a chosen hour; `?clean` hides the text
 
 ```powershell
 npm install
