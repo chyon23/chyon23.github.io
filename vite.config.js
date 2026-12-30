@@ -19,5 +19,5 @@ const facts = {
 export default defineConfig({
   base: '/',
   plugins: [facts],
-  build: { target: 'es2022', chunkSizeWarningLimit: 700 }, // top-level await in scene.js; three.js alone is ~600 kB
+  build: { target: 'es2022', chunkSizeWarningLimit: 800 }, // top-level await in scene.js; three.js alone is ~600 kB
 });

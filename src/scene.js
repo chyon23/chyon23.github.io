@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createSky, skyColors } from './sky.js';
@@ -23,16 +23,16 @@ function detectQuality() {
   const gpu = gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
   gl.getExtension('WEBGL_lose_context')?.loseContext();
   const integrated = /intel|iris|uhd|swiftshader|basic render|radeon\(tm\) graphics/i.test(gpu) && !/arc/i.test(gpu);
-  if (coarse) return { tier: 'low', dpr: Math.min(devicePixelRatio, 1.25), shadow: 1024, dof: false, rain: 1500 };
-  if (integrated) return { tier: 'mid', dpr: 1, shadow: 2048, dof: false, rain: 4000 };
-  return { tier: 'high', dpr: Math.min(devicePixelRatio, 2), shadow: 4096, dof: true, rain: 8000 };
+  if (coarse) return { tier: 'low', dpr: Math.min(devicePixelRatio, 1.5), samples: 0, shadow: 1024, rain: 1500 };
+  if (integrated) return { tier: 'mid', dpr: Math.min(devicePixelRatio, 1.25), samples: 0, shadow: 2048, rain: 4000 };
+  return { tier: 'high', dpr: Math.min(devicePixelRatio, 2), samples: 4, shadow: 4096, rain: 8000 };
 }
 const quality = detectQuality();
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- renderer, scene, camera
 const canvas = document.querySelector('#scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.tier !== 'low', powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(quality.dpr);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -76,17 +76,18 @@ function refreshEnvironment() {
 }
 
 // ---------------------------------------------------------------- post-processing
-const composer = new EffectComposer(renderer);
+// the scene is drawn into this buffer, so this is where anti-aliasing has to happen
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: quality.samples }));
 composer.setPixelRatio(quality.dpr);
 composer.addPass(new RenderPass(scene, camera));
 const rays = new ShaderPass(GodRays);
 composer.addPass(rays);
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.6, 0.9);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.22, 0.35, 1);
+const bloomSize = bloom.setSize.bind(bloom);
+bloom.setSize = (w, h) => bloomSize(w / 2, h / 2); // a glow has no fine detail to lose
 composer.addPass(bloom);
-const bokeh = new BokehPass(scene, camera, { focus: 40, aperture: 0.000035, maxblur: 0.0028 });
-bokeh.enabled = quality.dof && !reduceMotion;
-composer.addPass(bokeh);
 composer.addPass(new OutputPass());
+if (!quality.samples) composer.addPass(new SMAAPass()); // on integrated GPUs multisampling alone costs half the frame
 
 // ---------------------------------------------------------------- content and scroll path
 const data = await fetch(`${import.meta.env.BASE_URL}data.json`).then((r) => r.json());
@@ -129,7 +130,7 @@ const posCurve = new THREE.CatmullRomCurve3(KEYS.map(([p]) => new THREE.Vector3(
 const tgtCurve = new THREE.CatmullRomCurve3(KEYS.map(([, t]) => new THREE.Vector3(...t)), false, 'centripetal');
 // plants keep clear of every point the camera passes
 const track = posCurve.getPoints(90);
-scene.add(createFoliage(quality, shared, (x, z, radius = 5) => track.some((c) => Math.hypot(c.x - x, c.z - z) < radius) || (Math.abs(z - HOUSE_Z - 3) < 14 && x > RX(z)) || Math.abs(z - HOUSE_Z - 34) < 7));
+scene.add(createFoliage(renderer, quality, shared, (x, z, radius = 5) => track.some((c) => Math.hypot(c.x - x, c.z - z) < radius) || (Math.abs(z - HOUSE_Z - 3) < 14 && x > RX(z)) || Math.abs(z - HOUSE_Z - 34) < 7));
 const sections = [...document.querySelectorAll('.panel')];
 const MONSOON = 3; // index of the monsoon walk in KEYS and in the page
 // how deep we are in the monsoon section: 1 at its key view, fading over half a section either side
@@ -219,7 +220,7 @@ function updateSky(now) {
 
   const sunS = s.p ?? (s.morning ? 0 : 1);
   // sun and moon rise on the left and set on the right of the open lake, always where the river leads (artistic, not astronomical)
-  const sunDir = new THREE.Vector3(0.42 - 0.84 * sunS, 0.035 + 0.95 * Math.sin(Math.PI * sunS), 1);
+  const sunDir = new THREE.Vector3(0.42 - 0.84 * sunS, 0.035 + 0.95 * Math.sin(Math.PI * sunS), 1 - 0.8 * Math.sin(Math.PI * sunS) ** 2); // near midday it stands overhead and lights the hills
   if (s.p === null) sunDir.y = Math.min(s.elev * 0.3, -0.02);
   sunDir.normalize();
   U.uSunDir.value.copy(sunDir);
@@ -239,12 +240,12 @@ function updateSky(now) {
   const moonLight = 1.5 * Math.sin(Math.PI * U.uPhase.value) + 0.5;
   celestial.color.copy(useSun ? sunWarm : new THREE.Color('#9fb0ff'));
   celestial.intensity = useSun ? 4.2 * THREE.MathUtils.clamp(s.elev * 3 + 0.5, 0, 1) * (1 - gloom * 0.7) : moonLight * (1 - Math.max(weather.cover * 0.7, storm * 0.85));
-  hemi.color.copy(mid).lerp(new THREE.Color('#fff3e2'), 0.6 * Math.max(s.elev, 0)).lerp(new THREE.Color(0x7f93dc), Math.max(night * 0.85, 0.7 * (1 - Math.min(Math.abs(s.elev) / 0.5, 1)))); // moonlit fill: buildings stay readable after dark
-  fill = 0.18 + 0.32 * Math.max(s.elev, 0) + night * 0.7 * (1 - storm * 0.7) + (gloom ? 0.25 : 0); // low fill keeps sun shadows readable
+  hemi.color.copy(mid).lerp(new THREE.Color('#fff3e2'), 0.85 * THREE.MathUtils.smoothstep(s.elev, 0, 0.5)).lerp(new THREE.Color(0x7f93dc), Math.max(night * 0.85, 0.7 * (1 - Math.min(Math.abs(s.elev) / 0.5, 1)))); // moonlit fill: buildings stay readable after dark
+  fill = 0.18 + 0.75 * Math.max(s.elev, 0) + night * 0.7 * (1 - storm * 0.7) + (gloom ? 0.25 : 0); // low fill keeps sun shadows readable
   renderer.toneMappingExposure = 1.0 + night * 0.1;
 
   scene.fog.color.copy(low).lerp(new THREE.Color(0x7d8494), 0.35 * (1 - night)); // muted haze, not a red wall at sunset
-  scene.fog.density = 0.0026 + night * 0.0012 + storm * 0.007 + (weather.kind === 'fog' ? 0.012 : weather.kind === 'haze' ? 0.006 : liveWet ? 0.004 : 0);
+  scene.fog.density = 0.0016 + night * 0.0008 + storm * 0.007 + (weather.kind === 'fog' ? 0.012 : weather.kind === 'haze' ? 0.0025 : liveWet ? 0.004 : 0);
   const amount = Math.max(weather.kind === 'drizzle' ? 0.5 : liveWet ? 1 : 0, storm);
   rain.uniforms.uAmount.value = amount;
   rain.mesh.visible = amount > 0.01;
@@ -258,10 +259,10 @@ function updateSky(now) {
   water.material.uniforms.uShallow.value.set('#a89468').multiply(ambient).multiplyScalar(1.4);
   water.material.uniforms.uFoam.value.set('#fff6ea').multiply(ambient).multiplyScalar(1.6);
   mist.uniforms.uColor.value.copy(low).lerp(mid, 0.35).multiplyScalar(1.05);
-  mist.uniforms.uAmount.value = 0.03 + 0.11 * (1 - Math.min(Math.abs(s.elev) / 0.5, 1)) + 0.05 * night + (weather.kind === 'fog' ? 0.25 : 0) + storm * 0.05;
+  mist.uniforms.uAmount.value = 0.008 + 0.05 * (1 - Math.min(Math.abs(s.elev) / 0.5, 1)) + 0.02 * night + (weather.kind === 'fog' ? 0.25 : 0) + storm * 0.05;
   rays.uniforms.uColor.value.copy(useSun ? sunWarm : new THREE.Color('#a9b4ff'));
   rays.uniforms.uFloor.value = useSun ? 0.55 : 0.3;
-  rayBase = (useSun ? U.uSunVis.value * (0.4 + 0.55 * (1 - Math.min(Math.abs(s.elev) / 0.5, 1))) : 0.7 * night) * (1 - Math.max(gloom, weather.cover * 0.5));
+  rayBase = (useSun ? U.uSunVis.value * (0.4 + 0.55 * (1 - Math.min(Math.abs(s.elev) / 0.5, 1))) : 0.38 * night) * (1 - Math.max(gloom, weather.cover * 0.5));
   shared.uGust.value = 1 + storm * 2.2 + (liveWet ? 0.8 : 0);
 
   const t = performance.now();
@@ -276,9 +277,8 @@ function adapt(dt) {
   if (slowFrames > 90) {
     slowFrames = 0;
     const ratio = renderer.getPixelRatio();
-    if (bokeh.enabled) bokeh.enabled = false;
-    else if (ratio > 0.75) {
-      renderer.setPixelRatio(ratio > 1 ? 1 : 0.75);
+    if (ratio > 1) { // never below one pixel per pixel: a soft picture is worse than a slower one
+      renderer.setPixelRatio(Math.max(ratio - 0.25, 1));
       composer.setPixelRatio(renderer.getPixelRatio());
       onResize();
     }
@@ -290,7 +290,6 @@ const timer = new THREE.Timer();
 timer.connect(document);
 const look = new THREE.Vector3();
 const shadowAt = new THREE.Vector3();
-const focusPoint = new THREE.Vector3();
 let flash = 0;
 let frames = 0;
 function frame() {
@@ -306,8 +305,6 @@ function frame() {
   // a slow breathing drift so the view is never perfectly still
   if (!reduceMotion) camera.position.y += Math.sin(t * 0.35) * 0.08;
   camera.lookAt(look);
-  focusPoint.copy(look);
-  bokeh.uniforms.focus.value = camera.position.distanceTo(focusPoint);
 
   shared.uTime.value = t;
   sky.uniforms.uTime.value = t;
@@ -369,4 +366,4 @@ refreshEnvironment();
 renderer.setAnimationLoop(frame);
 document.addEventListener('visibilitychange', () => renderer.setAnimationLoop(document.hidden ? null : frame));
 document.body.classList.add('ready');
-if (import.meta.env.DEV) window.__valley = { scene, bokeh, bloom, camera, renderer }; // dev-only handle for debugging
+if (import.meta.env.DEV) window.__valley = { scene, bloom, rays, composer, camera, renderer }; // dev-only handle for debugging

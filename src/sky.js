@@ -64,7 +64,7 @@ void main() {
 
   // sun disc and glow
   float sd = max(dot(d, uSunDir), 0.0);
-  c += uSunCol * (pow(sd, 900.0) * 6.0 + pow(sd, 18.0) * 0.45) * uSunVis;
+  c += uSunCol * (smoothstep(0.99955, 0.99975, sd) * 7.0 + pow(sd, 1400.0) * 0.9 + pow(sd, 60.0) * 0.16 + pow(sd, 9.0) * 0.12) * uSunVis;
 
   // moon with its phase: a sphere lit from an angle set by the synodic phase
   float md = dot(d, uMoonDir);
@@ -91,6 +91,7 @@ void main() {
     float cl = smoothstep(1.0 - uCover * 0.9 - 0.15, 1.0 - uCover * 0.9 + 0.25, n) * smoothstep(0.02, 0.2, h);
     vec3 cloudCol = mix(uLow * 0.6 + vec3(0.03), mix(uSunCol, vec3(1.0), 0.5), clamp(1.0 - uNight, 0.0, 1.0) * 0.8);
     cloudCol += uSunCol * pow(sd, 6.0) * 0.5 * uSunVis;
+    cloudCol *= mix(1.0, 0.34 + 0.4 * n, smoothstep(0.55, 1.0, uCover)); // thick cloud is dark underneath
     c = mix(c, cloudCol, cl * 0.92);
   }
   // shooting star: one every ~9 s in the southern sky, a short streak with a fading tail

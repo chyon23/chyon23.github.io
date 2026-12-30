@@ -160,14 +160,14 @@ export const GodRays = {
     void main() {
       vec4 base = texture2D(tDiffuse, vUv);
       if (uStrength > 0.001) {
-        const int N = 36;
+        const int N = 16;
         vec2 step = (uSun - vUv) / float(N) * 0.92;
         vec2 p = vUv + step * fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453); // dithered start hides the bands
         float sum = 0.0, w = 1.0;
         for (int i = 0; i < N; i++) {
           vec3 s = texture2D(tDiffuse, clamp(p, 0.001, 0.999)).rgb;
           sum += min(max(dot(s, vec3(0.3, 0.55, 0.15)) - uFloor, 0.0), 1.2) * w;
-          w *= 0.965; p += step;
+          w *= 0.92; p += step;
         }
         base.rgb += uColor * (sum / float(N)) * uStrength;
       }

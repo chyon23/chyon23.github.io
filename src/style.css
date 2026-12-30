@@ -46,7 +46,7 @@ main { position: relative; z-index: 2; }
 /* shade under the words only: the scene stays open everywhere else */
 .panel::before {
   content: ''; position: absolute; z-index: -1; inset: 0 -24vw; pointer-events: none;
-  background: radial-gradient(closest-side, rgb(var(--rosewood) / 0.64), rgb(var(--rosewood) / 0.46) 50%, transparent);
+  background: radial-gradient(closest-side, rgb(var(--rosewood) / 0.5), rgb(var(--rosewood) / 0.36) 50%, transparent);
 }
 .panel.hero::before { inset: 8% -8vw 0 -20vw; }
 .panel.low::before { inset: 38% -30vw -12%; }
@@ -55,7 +55,7 @@ main { position: relative; z-index: 2; }
 .ready .panel.in > :nth-child(2) { transition-delay: 0.09s; }
 .ready .panel.in > :nth-child(n + 3) { transition-delay: 0.18s; }
 
-h1, h2, h3, p, dt, dd { text-shadow: 0 1px 14px rgb(var(--rosewood) / 0.75); }
+h1, h2, h3, p, dt, dd { text-shadow: 0 0 3px rgb(var(--rosewood) / 0.7), 0 1px 14px rgb(var(--rosewood) / 0.9); }
 .button { text-shadow: none; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 400; margin: 0; text-wrap: balance; }
 h1 { font-size: clamp(44px, 7.4vw, 100px); line-height: 0.98; letter-spacing: -0.025em; font-weight: 350; }
@@ -108,7 +108,8 @@ article a:hover { color: var(--petal); }
 @media (max-width: 760px) {
   html { font-size: 16px; }
   .panel, .panel.right { max-width: none; margin: 0 20px; justify-content: flex-end; min-height: 100svh; padding-bottom: 104px; }
-  .panel::before { inset: 30% -20px 0; background: linear-gradient(transparent, rgb(var(--rosewood) / 0.8) 28%, rgb(var(--rosewood) / 0.8) 80%, transparent); }
+  .panel::before { inset: 30% -20px 0; background: linear-gradient(transparent, rgb(var(--rosewood) / 0.58) 30%, rgb(var(--rosewood) / 0.62) 80%, transparent); }
+  .panel.hero::before { inset: 34% -20px 0; }
   .panel.low::before { inset: 25% -20px 0; }
   .facts.row { grid-template-columns: 1fr; gap: 14px; }
   .facts.row div { flex-direction: row-reverse; align-items: baseline; gap: 14px; }
