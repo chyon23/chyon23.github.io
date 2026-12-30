@@ -13,10 +13,13 @@ import { createWater } from '../src/water.js';
 import { bake, createBoat, house, setLamps } from '../src/structures.js';
 import { LightPass } from '../src/swarm.js';
 import { createRain } from '../src/rain.js';
+import { createPerson } from './person.js';
 import { bark, bumpOf, meadow, rng, rockFace, shoreSoil, sprig } from '../src/textures.js';
 import { skyState } from '../src/time.js';
 
-const [W, H, SS] = [1600, 440, 2]; // drawn at twice the size, then scaled down: the cleanest anti-aliasing there is
+const query = new URLSearchParams(location.search);
+const TALL = query.has('tall'); // the top banner: the same view with more sky
+const [W, H, SS] = [1600, TALL ? 560 : 440, 2]; // drawn at twice the size, then scaled down: the cleanest anti-aliasing there is
 export const LOOP = 6; // seconds
 const TAU = Math.PI * 2;
 const { smoothstep, lerp, clamp } = THREE.MathUtils;
@@ -45,7 +48,8 @@ document.body.append(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xffffff, 0.002);
-const camera = new THREE.PerspectiveCamera(16, W / H, 0.5, 2000);
+const camera = new THREE.PerspectiveCamera(16, W / 440, 0.5, 2000);
+if (TALL) camera.setViewOffset(W, 440, 0, 440 - H, W, H);
 camera.position.set(0, 3.1, 0);
 camera.lookAt(0, 3.02, 40);
 camera.layers.enable(1);
@@ -169,6 +173,13 @@ const boats = [{ x: px(520, 47), z: 47, s: 1, yaw: Math.PI - 0.12 }, { x: px(760
   return { ...b, g, light: g.children.find((o) => o.isLight) };
 });
 
+let person;
+if (query.has('person')) { // ?person=asleep, awake or tea; &roof for the rain
+  person = createPerson(query.get('person'), query.has('roof'));
+  person.group.position.set(6.7, 0, 20);
+  scene.add(person.group);
+}
+
 const water = createWater({ tier: 'high' }, shared, height);
 scene.add(water);
 const rain = createRain(5000);
@@ -273,6 +284,7 @@ function draw(t) {
   flies.material.uniforms.uT.value = t / LOOP;
   const f = setLamps(0, glow);
   for (const l of lamps) l.intensity = 14 * f;
+  person?.update(a, f);
   boats.forEach((b, i) => {
     b.g.position.set(b.x + 0.22 * Math.sin(a), -0.02 + 0.045 * Math.sin(a * 2 + i), b.z);
     b.g.rotation.set(0.016 * Math.sin(a * 2 + 1 + i), b.yaw, 0.013 * Math.sin(a + i * 2));
@@ -280,7 +292,7 @@ function draw(t) {
   });
   composer.render();
 }
-window.studio = { setHour, draw, LOOP, scene };
+window.studio = { setHour, draw, LOOP };
 setHour(16.5);
 draw(0);
 document.title = 'ready';
